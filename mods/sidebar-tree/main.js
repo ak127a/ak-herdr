@@ -367,7 +367,7 @@ export default class SidebarTree extends View {
       const isPinned = agent.pinned;
       return div()
         .id(`pin-${prefix}-${agent.address}`)
-        .flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer()
+        .flex_none().p(1).rounded(4).text_color(t.dim).cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .tooltip(isPinned ? "Unpin" : "Pin to the top")
         .on_click((_e, cx) => {
@@ -379,6 +379,21 @@ export default class SidebarTree extends View {
         })
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
     };
+
+    const closeButton = (addr, prefix = "ag", paneId = null) => div()
+      .id(`close-${prefix}-${addr}`)
+      .flex_none().p(2).rounded(4).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip("Close session")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (paneId) run("pane.close", { pane: paneId });
+        else run("terminal.kill", { terminal: addr });
+        // The row goes away from under the pointer, and no hover-out comes.
+        this.hovered = null;
+        cx.notify();
+      })
+      .child(svg("mods/pane/close.svg").size(12));
 
     // The tree lines in front of a nested row: a bar for each open ancestor, a
     // corner at the row itself.
@@ -463,6 +478,7 @@ export default class SidebarTree extends View {
       const indent = lines.length ? 30 + 11 * (lines.length - 1) : 12;
       const label = names.get(addr) ?? term?.name ?? term?.template ?? agent?.program?.name ?? term?.program?.name ?? addr;
       const click = resolveClickAction(addr, { agent, pane });
+      const showPin = Boolean(agent) && this.hovered === hoverKey;
       return h_flex()
         .id(`${prefix}-${addr}`)
         .pl(indent).pr(8).h(26).flex_none().rounded(7).gap(0).items_center().text_size(12.5)
@@ -476,13 +492,14 @@ export default class SidebarTree extends View {
         })
         .on_click(() => run(click.command, click.args))
         .children(lines.map(lineCell))
-        .when(Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
+        .when(showPin, (el) => el.child(div().mr(8).flex_none().child(pinButton(agent, prefix))))
+        .when(!showPin && Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
         .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.muted : t.foreground)
           .child(label))
         .when(Boolean(detail), (el) => el.child(div().flex_none().pl(6).text_size(11).text_color(t.dim).child(detail)))
         .when(Boolean(machine), (el) => el.child(machinePill(machine, true)))
-        .when(Boolean(agent) && this.hovered === hoverKey, (el) => el.child(pinButton(agent, prefix)))
-        .when((!agent || this.hovered !== hoverKey) && Boolean(when), (el) => el.child(div().flex_none().pl(6).text_size(11).text_color(t.dim).child(duration(now - when))))
+        .when(this.hovered === hoverKey, (el) => el.child(closeButton(addr, prefix, agent?.pane ?? pane?.pane ?? null)))
+        .when(this.hovered !== hoverKey && Boolean(when), (el) => el.child(div().flex_none().pl(6).text_size(11).text_color(t.dim).child(duration(now - when))))
         .when(hasSubs, (el) => el.child(foldAgent(addr, subOpen, prefix)))
         .child(this.status(t, rowStatus, Boolean(lines.length > 1)));
     };
